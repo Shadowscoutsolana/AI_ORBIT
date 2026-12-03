@@ -1,0 +1,8 @@
+body { margin: 0; font-family: system-ui, sans-serif; background: #f6f7f9; color: #111; }
+.layout { display: flex; min-height: 100vh; }
+nav { width: 200px; background: #0f172a; padding: 16px; }
+nav a { display: block; color: #cbd5e1; padding: 6px 0; text-decoration: none; }
+nav a.active { color: #fff; font-weight: 600; }
+main { flex: 1; padding: 24px; }
+.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+.warn { color: #b45309; }

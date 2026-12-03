@@ -1,0 +1,39 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db
+from app.models import Campaign
+from app.models.campaign import ALLOWED_TRANSITIONS
+from app.schemas.campaign import CampaignCreate, CampaignRead, CampaignTransition
+from app.services import audit
+
+router = APIRouter(prefix="/campaigns", tags=["campaigns"])
+
+
+@router.get("", response_model=list[CampaignRead])
+def list_campaigns(db: Session = Depends(get_db)):
+    return db.scalars(select(Campaign)).all()
+
+
+@router.post("", response_model=CampaignRead, status_code=201)
+def create_campaign(body: CampaignCreate, db: Session = Depends(get_db)):
+    c = Campaign(**body.model_dump())
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.post("/{campaign_id}/transition", response_model=CampaignRead)
+def transition(campaign_id: int, body: CampaignTransition, db: Session = Depends(get_db)):
+    c = db.get(Campaign, campaign_id)
+    if not c:
+        raise HTTPException(404)
+    if body.to_status not in ALLOWED_TRANSITIONS[c.status]:
+        raise HTTPException(409, f"Cannot move {c.status} -> {body.to_status}")
+    audit.record(db, actor_id=None, action="campaign.transition", entity="campaign", entity_id=c.id,
+                 payload={"from": c.status, "to": body.to_status})
+    c.status = body.to_status
+    db.commit()
+    return c
