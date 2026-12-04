@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Add founder{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="{{ url_for('index') }}">Prospects</a><span>›</span><span>Add founder</span></div>
+<section class="form-page-heading"><p class="eyebrow">MANUAL INTAKE</p><h1>Add a founder</h1><p class="muted">Only enter information you are allowed to use. Evidence can be added now or later.</p></section>
+<form class="card form-card" method="post" action="{{ url_for('new_founder') }}">
+  <div class="form-grid">
+    <label>Founder name <span class="required">*</span><input name="full_name" value="{{ values.full_name if values else '' }}" required maxlength="160" placeholder="e.g. Maya Sen"></label>
+    <label>Role / title<input name="title" value="{{ values.title if values else '' }}" maxlength="160" placeholder="Co-founder"></label>
+    <label>Company name <span class="required">*</span><input name="company_name" value="{{ values.company_name if values else '' }}" required maxlength="200" placeholder="Company name"></label>
+    <label>Company domain <span class="required">*</span><input name="company_domain" value="{{ values.company_domain if values else '' }}" required placeholder="company.org"></label>
+    <label class="full-width">LinkedIn profile URL <span class="optional">optional</span><input type="url" name="linkedin_url" value="{{ values.linkedin_url if values else '' }}" placeholder="https://www.linkedin.com/in/profile-slug/"><small>Saved as a profile link for you to open manually. No profile data is fetched.</small></label>
+    <label class="full-width">Research notes <span class="optional">optional</span><textarea name="notes" rows="3" maxlength="4000" placeholder="Your context, fit hypothesis, or follow-up reminder">{{ values.notes if values else '' }}</textarea></label>
+  </div>
+  <div class="form-actions"><a class="button button-ghost" href="{{ url_for('index') }}">Cancel</a><button class="button" type="submit">Save founder</button></div>
+</form>
+{% endblock %}

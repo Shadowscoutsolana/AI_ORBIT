@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ founder.full_name }}{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="{{ url_for('index') }}">Prospects</a><span>›</span><span>{{ founder.full_name }}</span></div>
+<section class="profile-header card">
+  <div class="avatar">{{ founder.full_name[:1]|upper }}</div>
+  <div class="profile-main"><p class="eyebrow">FOUNDER PROFILE</p><h1>{{ founder.full_name }}</h1><p class="profile-subtitle">{{ founder.title or 'Founder' }} · {{ founder.company_name }}</p><p class="muted">{{ founder.company_domain }}</p></div>
+  <div class="profile-actions">
+    {% if founder.linkedin_url %}<a class="button button-secondary" href="{{ url_for('founder_profile', founder_id=founder.id) }}" target="_blank" rel="noopener">Open LinkedIn profile ↗</a>{% endif %}
+    <span class="status status-{{ founder.workflow_state }}">{{ founder.workflow_state|replace('_', ' ')|title }}</span>
+  </div>
+</section>
+
+<div class="detail-grid">
+  <div class="detail-main">
+    <section class="card evidence-card">
+      <div class="section-heading"><div><p class="eyebrow">SOURCE MATERIAL</p><h2>Evidence & analysis</h2></div><form method="post" action="{{ url_for('founder_analyze', founder_id=founder.id) }}"><button class="button button-secondary" type="submit">Refresh analysis + draft</button></form></div>
+      {% if founder.evidence %}
+        <div class="evidence-list">
+        {% for item in founder.evidence %}
+          <article class="evidence-item"><span class="source-number">{{ loop.index }}</span><div><p class="evidence-claim">“{{ item.claim }}”</p><p class="source-meta">Source: <strong>{{ item.source_label }}</strong>{% if item.source_url %} · <a href="{{ item.source_url }}" target="_blank" rel="noopener">Open source ↗</a>{% endif %}</p></div></article>
+        {% endfor %}
+        </div>
+      {% else %}<p class="muted empty-inline">No source snippets yet. Add at least one before approving a draft.</p>{% endif %}
+      {% if founder.analysis %}
+      <div class="analysis-box"><div class="analysis-title"><span class="sparkle">✦</span><div><strong>Prospect analysis</strong><small>Built only from the evidence above</small></div></div>
+        <div class="analysis-content"><p class="analysis-label">Potential outreach angle</p><p>{{ founder.analysis.possible_outreach_angle }}</p>
+          {% if founder.analysis.caveat %}<p class="caveat">{{ founder.analysis.caveat }}</p>{% endif %}
+        </div>
+      </div>
+      {% else %}<div class="helper-box">Add a sourced evidence statement, then refresh the analysis to produce a grounded outreach angle and draft.</div>{% endif %}
+      <details class="add-evidence"><summary>＋ Add another evidence statement</summary>
+        <form class="evidence-form" method="post" action="{{ url_for('founder_add_evidence', founder_id=founder.id) }}">
+          <label>Evidence statement <span class="required">*</span><textarea name="claim" rows="3" maxlength="2000" required placeholder="A specific fact or quote from your source"></textarea></label>
+          <div class="form-grid"><label>Source name <span class="required">*</span><input name="source_label" required maxlength="200" placeholder="Company site, article, interview notes"></label><label>Source URL <span class="optional">optional</span><input name="source_url" type="url" placeholder="https://..."></label></div>
+          <button class="button button-secondary" type="submit">Save evidence</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card draft-card">
+      <div class="section-heading"><div><p class="eyebrow">HUMAN-REVIEWED OUTREACH</p><h2>Message draft</h2></div><span class="draft-label">Editable</span></div>
+      {% if founder.draft_body %}
+      <form id="draft-form" method="post" action="{{ url_for('founder_save_draft', founder_id=founder.id) }}">
+        <label class="sr-only" for="draft-body">Edit message draft</label><textarea id="draft-body" name="draft_body" maxlength="5000" rows="7" required>{{ founder.draft_body }}</textarea>
+        <div class="draft-actions"><button class="button button-secondary" type="submit">Save edits</button><button class="button button-ghost" type="button" id="copy-draft">Copy to clipboard</button>
+          {% if founder.workflow_state != 'approved' and founder.workflow_state != 'sent_manually' and founder.workflow_state != 'skipped' %}<button class="button" type="submit" formaction="{{ url_for('founder_approve', founder_id=founder.id) }}" formmethod="post">Approve draft</button>{% endif %}
+        </div>
+        <p id="copy-status" class="muted small-text" aria-live="polite"></p>
+      </form>
+      {% else %}<p class="muted">No draft yet. Add evidence and refresh the analysis.</p>{% endif %}
+      {% if founder.workflow_state == 'approved' %}
+        <div class="manual-outcome"><p><strong>Approved by you.</strong> Open the profile, copy the message, and send it yourself if you choose.</p>
+          <form action="{{ url_for('founder_outcome', founder_id=founder.id) }}" method="post" class="outcome-form"><input name="details" placeholder="Optional note"><button class="button button-secondary" name="outcome" value="sent_manually" type="submit">Log sent manually</button><button class="button button-ghost" name="outcome" value="skipped" type="submit">Skip outreach</button></form>
+        </div>
+      {% elif founder.workflow_state in ['sent_manually', 'skipped'] %}<div class="helper-box">Current outcome: <strong>{{ founder.workflow_state|replace('_', ' ')|title }}</strong>. Edit the draft and approve again to start a new review.</div>{% endif %}
+      <p class="disclaimer">This app has no send action. Approval is a review record; dispatch happens only in your own account.</p>
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="card side-card"><p class="eyebrow">FOUNDER NOTES</p><h3>Context</h3><p class="side-notes">{{ founder.notes or 'No notes added.' }}</p><div class="side-divider"></div><p class="side-meta"><span>Company domain</span><strong>{{ founder.company_domain }}</strong></p><p class="side-meta"><span>Added</span><strong>{{ founder.created_at[:10] }}</strong></p></section>
+    <section class="card side-card activity-card"><p class="eyebrow">AUDIT TRAIL</p><h3>Activity log</h3>
+      {% if activity %}<ol class="activity-list">{% for item in activity %}<li><span class="activity-dot"></span><div><strong>{{ item.event_type|replace('_', ' ')|title }}</strong><small>{{ item.created_at[:16]|replace('T', ' ') }} UTC</small>{% if item.details %}<p>{{ item.details }}</p>{% endif %}</div></li>{% endfor %}</ol>{% else %}<p class="muted">No activity yet.</p>{% endif %}
+    </section>
+  </aside>
+</div>
+<script>
+  const copyButton = document.getElementById('copy-draft');
+  if (copyButton) {
+    copyButton.addEventListener('click', async () => {
+      const text = document.getElementById('draft-body').value;
+      const status = document.getElementById('copy-status');
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = 'Copied.';
+        try {
+          const response = await fetch('{{ url_for("founder_copied", founder_id=founder.id) }}', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({draft_body: text})
+          });
+          const result = response.ok ? await response.json() : null;
+          status.textContent = !result ? 'Copied, but the action could not be logged.' : result.approval_cleared ? 'Copied and saved. Approval was cleared because the draft changed.' : 'Copied. The action is in the activity log.';
+        } catch (_logError) {
+          status.textContent = 'Copied, but the action could not be logged.';
+        }
+      } catch (error) {
+        status.textContent = 'Clipboard access failed. Select and copy the draft manually.';
+      }
+    });
+  }
+</script>
+{% endblock %}

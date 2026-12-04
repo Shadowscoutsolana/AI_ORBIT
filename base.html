@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Founder Desk{% endblock %} · Founder Desk</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">FD</span><span>Founder Desk<small>Prospecting workspace</small></span></a>
+      <nav aria-label="Main navigation">
+        <a href="{{ url_for('index') }}">Prospects</a>
+        <a class="button button-small" href="{{ url_for('new_founder') }}">＋ Add founder</a>
+      </nav>
+    </div>
+  </header>
+  <main class="page-shell">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="flash-stack" role="status">
+        {% for category, message in messages %}<div class="flash flash-{{ category }}">{{ message }}</div>{% endfor %}
+      </div>{% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">Local prototype · evidence is user supplied · outreach is always manual</footer>
+</body>
+</html>

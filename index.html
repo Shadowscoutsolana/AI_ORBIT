@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Prospects{% endblock %}
+{% block content %}
+<section class="hero-row">
+  <div><p class="eyebrow">WORKSPACE</p><h1>Founder prospects</h1><p class="muted">Keep research, evidence, and human-approved drafts together.</p></div>
+  <a class="button" href="{{ url_for('new_founder') }}">＋ Add a founder</a>
+</section>
+
+<section class="metrics" aria-label="Prospect totals">
+  <div class="metric-card"><span>All prospects</span><strong>{{ total }}</strong></div>
+  <div class="metric-card"><span>Needs review</span><strong>{{ pending }}</strong></div>
+  <div class="metric-card"><span>Approved drafts</span><strong>{{ approved }}</strong></div>
+</section>
+
+<section class="card import-card">
+  <div><p class="eyebrow">QUICK INTAKE</p><h2>Import a CSV</h2><p class="muted">Duplicates are skipped by LinkedIn profile slug or company domain + founder name.</p></div>
+  <form class="import-form" action="{{ url_for('import_csv') }}" method="post" enctype="multipart/form-data">
+    <label class="file-input">Choose CSV<input type="file" name="file" accept=".csv,text/csv" required></label>
+    <button class="button button-secondary" type="submit">Import founders</button>
+    <a class="text-link" href="{{ url_for('sample_csv') }}">Download sample CSV</a>
+  </form>
+</section>
+
+<section class="card list-card">
+  <div class="section-heading">
+    <div><p class="eyebrow">YOUR PIPELINE</p><h2>Saved prospects</h2></div>
+    <form action="{{ url_for('index') }}" method="get" class="search-form"><label class="sr-only" for="q">Search founders</label><input id="q" name="q" value="{{ query }}" placeholder="Search name or company"><button class="button button-secondary" type="submit">Search</button></form>
+  </div>
+  {% if founders %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Founder</th><th>Company</th><th>Evidence</th><th>Draft status</th><th></th></tr></thead>
+    <tbody>
+      {% for founder in founders %}
+      <tr>
+        <td><strong>{{ founder.full_name }}</strong><small>{{ founder.title or 'Founder' }}</small></td>
+        <td>{{ founder.company_name }}<small>{{ founder.company_domain }}</small></td>
+        <td>{% if founder.analysis_json %}<span class="status status-evidence">Analysis ready</span>{% else %}<span class="status">Add evidence</span>{% endif %}</td>
+        <td><span class="status status-{{ founder.workflow_state }}">{{ founder.workflow_state|replace('_', ' ')|title }}</span></td>
+        <td><a class="text-link" href="{{ url_for('founder_detail', founder_id=founder.id) }}">Open →</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty-state"><div class="empty-icon">⌕</div><h3>No founders found</h3><p class="muted">Add a founder or change your search.</p><a class="button button-secondary" href="{{ url_for('new_founder') }}">Add first founder</a></div>{% endif %}
+</section>
+<section class="note-strip"><span class="note-icon">i</span><p><strong>Human review stays in control.</strong> Founder Desk does not search LinkedIn, scrape profiles, or send messages. It only works with details and evidence you enter.</p></section>
+{% endblock %}
