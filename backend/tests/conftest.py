@@ -15,5 +15,21 @@ from app import models  # noqa: F401
 def client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    yield TestClient(fastapi_app)
+    tc = TestClient(fastapi_app)
+    tc.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "test@orbit.local",
+            "name": "Test Admin",
+            "password": "testpassword",
+            "role": "admin",
+        },
+    )
+    res = tc.post(
+        "/api/v1/auth/login",
+        data={"username": "test@orbit.local", "password": "testpassword"},
+    )
+    token = res.json()["access_token"]
+    tc.headers.update({"Authorization": f"Bearer {token}"})
+    yield tc
     Base.metadata.drop_all(engine)
