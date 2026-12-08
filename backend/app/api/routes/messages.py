@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.llm_client import LLMError
 from app.ai.messaging import generator
+from app.ai.messaging.guardrails import check_message
 from app.api.deps import get_current_user, get_db
 from app.models import Company, Founder, MessageDraft, ProspectAnalysis, User
 from app.schemas.message import ApproveRequest, DraftRequest, MessageDraftRead
@@ -70,8 +71,15 @@ def approve(
     if not draft:
         raise HTTPException(404)
     if body.edited_body:
+        founder = db.get(Founder, draft.founder_id)
+        company = db.get(Company, founder.company_id) if (founder and founder.company_id) else None
+        facts = company.verified_facts if company else []
+        all_refs = [f["source_ref"] for f in facts if isinstance(f, dict) and f.get("source_ref")]
+        passed, problems = check_message(body.edited_body, facts, all_refs)
+        if not passed:
+            raise HTTPException(422, f"Edited draft failed grounding check: {', '.join(problems)}")
         draft.body = body.edited_body
-        draft.grounding_check_status = "pending"  # TODO(M4): re-run check_message on human edits
+        draft.grounding_check_status = "passed"
     if draft.grounding_check_status != "passed":
         raise HTTPException(422, "Draft failed or has not passed grounding check")
     draft.approval_status = "approved"

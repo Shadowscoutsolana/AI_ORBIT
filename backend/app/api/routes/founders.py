@@ -1,18 +1,21 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.core.security import Role
-from app.models import Company, Founder, User
+from app.models import Activity, Company, Founder, MessageDraft, ProspectAnalysis, User
 from app.schemas.founder import FounderCreate, FounderRead, ImportResult
 from app.services import audit, importer
 from app.services.dedupe import build_dedupe_key, find_duplicate
 
 router = APIRouter(prefix="/founders", tags=["founders"])
+
+ReviewStatus = Literal["new", "in_review", "approved", "rejected"]
 
 
 class FounderUpdate(BaseModel):
@@ -21,7 +24,7 @@ class FounderUpdate(BaseModel):
     linkedin_url: str | None = None
     company_id: int | None = None
     location: str | None = None
-    review_status: str | None = None
+    review_status: ReviewStatus | None = None
     tags: list[str] | None = None
     notes: str | None = None
 
@@ -29,7 +32,7 @@ class FounderUpdate(BaseModel):
 @router.get("", response_model=list[FounderRead])
 def list_founders(
     q: str | None = None,
-    status: str | None = None,
+    status: ReviewStatus | None = None,
     location: str | None = None,
     sector: str | None = None,
     stage: str | None = None,
@@ -100,6 +103,17 @@ def update_founder(
     if not founder or founder.deleted_at is not None:
         raise HTTPException(404, "Founder not found")
     updates = body.model_dump(exclude_unset=True)
+
+    if any(k in updates for k in ("name", "linkedin_url", "company_id")):
+        new_name = updates.get("name", founder.name)
+        new_li = updates.get("linkedin_url", founder.linkedin_url)
+        new_company_id = updates.get("company_id", founder.company_id)
+        company = db.get(Company, new_company_id) if new_company_id else None
+        new_key = build_dedupe_key(new_name, new_li, company.canonical_domain if company else None)
+        if find_duplicate(db, new_key, exclude_id=founder.id):
+            raise HTTPException(409, f"Duplicate founder ({new_key})")
+        founder.dedupe_key = new_key
+
     for field, value in updates.items():
         setattr(founder, field, value)
     audit.record(
@@ -128,12 +142,16 @@ def delete_founder(
     if hard:
         if current_user.role != Role.admin.value:
             raise HTTPException(403, "Admin role required for hard delete")
+        db.execute(delete(Activity).where(Activity.founder_id == founder_id))
+        db.execute(delete(MessageDraft).where(MessageDraft.founder_id == founder_id))
+        db.execute(delete(ProspectAnalysis).where(ProspectAnalysis.founder_id == founder_id))
         db.delete(founder)
         action = "hard_delete"
     else:
         if founder.deleted_at is not None:
             raise HTTPException(404, "Founder already deleted")
         founder.deleted_at = datetime.now(timezone.utc)
+        founder.dedupe_key = f"deleted:{founder.id}:{founder.dedupe_key}"
         action = "soft_delete"
 
     audit.record(

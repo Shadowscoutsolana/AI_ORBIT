@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Activity, Campaign, Founder, MessageDraft
+from app.models import Activity, AuditEvent, Campaign, Founder, MessageDraft
 from app.services import audit
 from app.services.dedupe import co_founder_conflicts
 from app.services.suppression import assert_not_suppressed
@@ -38,6 +38,8 @@ def confirm_human_assisted_send(db: Session, *, draft_id: int, actor_id: int | N
 
     existing = db.scalar(select(Activity).where(Activity.idempotency_key == idempotency_key))
     if existing:
+        if existing.message_reference != draft_id:
+            raise DispatchBlocked("Idempotency key already used for a different draft")
         return existing  # idempotent replay
 
     draft = db.get(MessageDraft, draft_id)
@@ -49,19 +51,24 @@ def confirm_human_assisted_send(db: Session, *, draft_id: int, actor_id: int | N
     assert_not_suppressed(db, founder)
 
     day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    sent_today = db.scalar(
-        select(func.count(Activity.id)).where(
-            Activity.event_type == "sent",
-            Activity.timestamp >= day_start,
-        )
-    ) or 0
-    if sent_today >= settings.daily_send_limit_per_user:
-        raise DispatchBlocked(f"Daily send limit reached ({settings.daily_send_limit_per_user})")
+
+    if actor_id is not None:
+        user_sent_today = db.scalar(
+            select(func.count(AuditEvent.id)).where(
+                AuditEvent.actor_id == actor_id,
+                AuditEvent.action == "dispatch.confirm",
+                AuditEvent.timestamp >= day_start,
+            )
+        ) or 0
+        if user_sent_today >= settings.daily_send_limit_per_user:
+            raise DispatchBlocked(f"Daily send limit reached ({settings.daily_send_limit_per_user})")
 
     if draft.campaign_id:
         campaign = db.get(Campaign, draft.campaign_id)
-        campaign_limit = getattr(campaign, "daily_limit", None)
-        if campaign and campaign_limit is not None:
+        limits = campaign.limits if (campaign and isinstance(campaign.limits, dict)) else {}
+        daily_limit = limits.get("daily")
+        total_limit = limits.get("total")
+        if daily_limit is not None:
             campaign_sent_today = db.scalar(
                 select(func.count(Activity.id)).where(
                     Activity.event_type == "sent",
@@ -69,8 +76,17 @@ def confirm_human_assisted_send(db: Session, *, draft_id: int, actor_id: int | N
                     Activity.timestamp >= day_start,
                 )
             ) or 0
-            if campaign_sent_today >= campaign_limit:
-                raise DispatchBlocked(f"Campaign daily limit reached ({campaign_limit})")
+            if campaign_sent_today >= daily_limit:
+                raise DispatchBlocked(f"Campaign daily limit reached ({daily_limit})")
+        if total_limit is not None:
+            campaign_sent_total = db.scalar(
+                select(func.count(Activity.id)).where(
+                    Activity.event_type == "sent",
+                    Activity.campaign_id == draft.campaign_id,
+                )
+            ) or 0
+            if campaign_sent_total >= total_limit:
+                raise DispatchBlocked(f"Campaign total limit reached ({total_limit})")
 
     activity = Activity(
         founder_id=founder.id,

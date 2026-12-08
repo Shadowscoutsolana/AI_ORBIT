@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
+from app.core.security import Role
 from app.models import Campaign, User
 from app.models.campaign import ALLOWED_TRANSITIONS
 from app.schemas.campaign import CampaignCreate, CampaignRead, CampaignTransition
@@ -51,6 +52,8 @@ def transition(
     c = db.get(Campaign, campaign_id)
     if not c:
         raise HTTPException(404)
+    if body.to_status == "active" and current_user.role != Role.admin.value:
+        raise HTTPException(403, "Only admins can activate a campaign")
     if body.to_status not in ALLOWED_TRANSITIONS[c.status]:
         raise HTTPException(409, f"Cannot move {c.status} -> {body.to_status}")
     audit.record(

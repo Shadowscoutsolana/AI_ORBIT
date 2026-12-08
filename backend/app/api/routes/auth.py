@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,10 @@ class UserCreate(BaseModel):
     email: str
     name: str
     password: str
-    role: Role = Role.member
+
+
+class RoleUpdate(BaseModel):
+    role: Role
 
 
 class UserOut(BaseModel):
@@ -41,7 +44,7 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
         email=payload.email,
         name=payload.name,
         password_hash=hash_password(payload.password),
-        role=payload.role.value,
+        role=Role.member.value,
     )
     db.add(user)
     db.commit()
@@ -75,3 +78,19 @@ def list_users(
     _: User = Depends(require_role(Role.admin)),
 ):
     return list(db.scalars(select(User)).all())
+
+
+@router.patch("/users/{user_id}/role", response_model=UserOut)
+def update_user_role(
+    user_id: int,
+    payload: RoleUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(Role.admin)),
+):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.role = payload.role.value
+    db.commit()
+    db.refresh(user)
+    return user

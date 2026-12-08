@@ -53,7 +53,12 @@ def create_company(
 ):
     domain = canonical_domain(body.website)
     if domain:
-        existing = db.scalar(select(Company).where(Company.canonical_domain == domain))
+        existing = db.scalar(
+            select(Company).where(
+                Company.canonical_domain == domain,
+                Company.deleted_at.is_(None),
+            )
+        )
         if existing:
             raise HTTPException(409, f"Duplicate company domain ({domain})")
 
@@ -97,7 +102,18 @@ def update_company(
         raise HTTPException(404, "Company not found")
     updates = body.model_dump(exclude_unset=True)
     if "website" in updates:
-        company.canonical_domain = canonical_domain(updates["website"])
+        new_domain = canonical_domain(updates["website"])
+        if new_domain:
+            conflict = db.scalar(
+                select(Company).where(
+                    Company.canonical_domain == new_domain,
+                    Company.id != company.id,
+                    Company.deleted_at.is_(None),
+                )
+            )
+            if conflict:
+                raise HTTPException(409, f"Duplicate company domain ({new_domain})")
+        company.canonical_domain = new_domain
     for field, value in updates.items():
         setattr(company, field, value)
     audit.record(
@@ -132,6 +148,7 @@ def delete_company(
         if company.deleted_at is not None:
             raise HTTPException(404, "Company already deleted")
         company.deleted_at = datetime.now(timezone.utc)
+        company.canonical_domain = None
         action = "soft_delete"
 
     audit.record(
