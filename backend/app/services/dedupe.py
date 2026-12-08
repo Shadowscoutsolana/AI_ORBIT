@@ -39,8 +39,14 @@ def build_dedupe_key(name: str, linkedin_url: str | None, company_domain: str | 
     return f"nm:{normalize_name(name)}|{canonical_domain(company_domain) or '-'}"
 
 
-def find_duplicate(db: Session, dedupe_key: str) -> Founder | None:
-    return db.scalar(select(Founder).where(Founder.dedupe_key == dedupe_key))
+def find_duplicate(db: Session, dedupe_key: str, exclude_id: int | None = None) -> Founder | None:
+    stmt = select(Founder).where(
+        Founder.dedupe_key == dedupe_key,
+        Founder.deleted_at.is_(None),
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(Founder.id != exclude_id)
+    return db.scalar(stmt)
 
 
 def co_founder_conflicts(db: Session, founder: Founder) -> list[Founder]:
@@ -50,7 +56,12 @@ def co_founder_conflicts(db: Session, founder: Founder) -> list[Founder]:
     stmt = (
         select(Founder)
         .join(Activity, Activity.founder_id == Founder.id)
-        .where(Founder.company_id == founder.company_id, Founder.id != founder.id, Activity.event_type == "sent")
+        .where(
+            Founder.company_id == founder.company_id,
+            Founder.id != founder.id,
+            Founder.deleted_at.is_(None),
+            Activity.event_type == "sent",
+        )
         .distinct()
     )
     return list(db.scalars(stmt))
