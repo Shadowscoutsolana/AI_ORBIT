@@ -1,4 +1,8 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
+
+CampaignStatus = Literal["draft", "approval", "active", "paused", "completed"]
 
 
 class CampaignCreate(BaseModel):
@@ -17,4 +21,4 @@ class CampaignRead(CampaignCreate):
 
 
 class CampaignTransition(BaseModel):
-    to_status: str
+    to_status: CampaignStatus
